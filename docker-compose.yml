@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: safeguard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-safeguard_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_strong_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-safeguard_sentinel}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-safeguard_user} -d ${POSTGRES_DB:-safeguard_sentinel}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: safeguard-mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_BROKER_PORT:-1883}:1883"
+      # - "8883:8883" # Uncomment when TLS certs are configured in mosquitto/certs
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -i healthcheck -W 3 -u ${MQTT_BACKEND_USERNAME:-backend_service} -P ${MQTT_BACKEND_PASSWORD:-SentinelBackendMqtt2026!} || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: safeguard-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-safeguard_user}:${POSTGRES_PASSWORD:-change_this_strong_postgres_password}@postgres:5432/${POSTGRES_DB:-safeguard_sentinel}
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      MQTT_USE_TLS: ${MQTT_USE_TLS:-false}
+      MQTT_BACKEND_USERNAME: ${MQTT_BACKEND_USERNAME:-backend_service}
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:-SentinelBackendMqtt2026!}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change_this_to_a_long_random_hex_secret_at_least_32_chars}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@safeguard-sentinel.io}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-SentinelX@2026!}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        VITE_WS_URL: ${VITE_WS_URL:-ws://localhost:8000/ws/live}
+    container_name: safeguard-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:
+  mosquitto_data:
+  mosquitto_log:

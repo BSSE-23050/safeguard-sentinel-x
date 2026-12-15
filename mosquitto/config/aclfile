@@ -1,0 +1,19 @@
+# ==============================================================================
+# Mosquitto Access Control List (ACL) - SAFEGUARD SENTINEL-X
+# ==============================================================================
+
+# Backend service has full read/write on safeguard/# topics
+user backend_service
+topic readwrite safeguard/#
+
+# Simulator user (used only for explicit testing via simulator/mqtt_simulator.py)
+user simulator_client
+topic readwrite safeguard/#
+
+# Physical ESP32-S3 device01: restricted strictly to its own device namespace
+user device01
+topic write safeguard/device01/telemetry
+topic write safeguard/device01/status
+topic write safeguard/device01/alerts
+topic write safeguard/device01/availability
+topic read safeguard/device01/config
