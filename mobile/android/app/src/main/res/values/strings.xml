@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SAFEGUARD Sentinel-X</string>
+    <string name="title_activity_main">SAFEGUARD Sentinel-X</string>
+    <string name="package_name">io.safeguard.sentinelx</string>
+    <string name="custom_url_scheme">io.safeguard.sentinelx</string>
+</resources>
